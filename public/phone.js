@@ -7,6 +7,7 @@ let stream = null;
 let socket = null;
 let peer = null;
 let pendingIce = [];
+let readyReplySent = false;
 
 function status(text) { statusEl.textContent = text; }
 function send(type, data) {
@@ -16,6 +17,8 @@ function cleanup() {
   if (socket) { try { socket.close(); } catch {} socket = null; }
   if (peer) { try { peer.close(); } catch {} peer = null; }
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  pendingIce = [];
+  readyReplySent = false;
   video.srcObject = null;
 }
 async function connect() {
@@ -32,12 +35,17 @@ async function connect() {
     socket = new WebSocket(`${protocol}//${location.host}/?role=phone&token=${encodeURIComponent(token)}`);
     socket.onopen = () => { status('Connected. Waiting for laptop…'); send('ready'); };
     socket.onerror = () => status('Could not connect. Check the Invigil page and scan a fresh QR code.');
-    socket.onclose = () => { status('Connection closed. Return to the laptop and create a new pairing QR code.'); button.disabled = false; };
+    socket.onclose = () => { cleanup(); status('Connection closed. Return to the exam and create a new pairing QR code.'); button.disabled = false; };
     socket.onmessage = async event => {
       let message;
       try { message = JSON.parse(event.data); } catch { return; }
       try {
-        if (message.type === 'offer') {
+        if (message.type === 'ready') {
+          if (!peer && !readyReplySent) {
+            readyReplySent = true;
+            send('ready');
+          }
+        } else if (message.type === 'offer') {
           if (peer) peer.close();
           peer = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
           stream.getTracks().forEach(track => peer.addTrack(track, stream));
