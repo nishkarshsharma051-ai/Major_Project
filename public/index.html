@@ -6,12 +6,13 @@
 <title>Invigil — AI exam proctor</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
-<body>
+<body class="auth-view">
 <div class="wrap">
 <header class="top">
   <div class="logo"><i></i>Invigil</div>
   <nav id="nav"><span class="st">Exam proctoring</span></nav>
 </header>
+
 
 <!-- Auth -->
 <section id="auth" class="hide">
@@ -45,16 +46,17 @@
     <div>
       <h1 id="lTitle">Take the exam. We keep it fair.</h1>
       <p>Invigil watches for the things that break exam integrity — leaving the tab, looking away, extra voices, copy and paste — and gives the examiner a clear report afterward.</p>
-      <p style="font-size:15px">Video and audio are analysed in your browser and never uploaded. Only the resulting flags (for example “tab switched”) are sent to the examiner.</p>
+      <p style="font-size:15px">With your permission, camera video can stream directly to an authorized examiner for live monitoring; it is not uploaded to or recorded by Invigil's server. Microphone audio is analysed locally and is not streamed. Proctoring flags and text messages are stored for exam review.</p>
       <button class="btn ghost" id="backExams">← Back to exams</button>
     </div>
     <div class="panel">
       <h3>Before you begin</h3>
+      <video id="vid" muted playsinline></video>
       <ul class="checks">
         <li><span>Camera access</span><span class="st" id="cCam">Not checked</span></li>
         <li><span>Microphone access</span><span class="st" id="cMic">Not checked</span></li>
         <li><span>Full-screen mode</span><span class="st" id="cFs">Not checked</span></li>
-        <li><span>Face visible in frame</span><span class="st" id="cFace">Not checked</span></li>
+        <li><span>Face analysis capability</span><span class="st" id="cFace">Not checked</span></li>
       </ul>
       <div class="row" style="margin-top:14px">
         <button class="btn ghost" id="runCheck">Run checks</button>
@@ -66,7 +68,7 @@
     </div>
   </div>
   <div class="feat">
-    <div><h3>Camera monitoring</h3><p>Detects a missing face, covered camera and sudden movement.</p></div>
+    <div><h3>Camera monitoring</h3><p>Face count is checked only in supported browsers; otherwise motion checks are used. Side-glance detection is unavailable.</p></div>
     <div><h3>Browser lockdown</h3><p>Flags tab switches, window blur, fullscreen exit, copy, paste and right-click.</p></div>
     <div><h3>Audio awareness</h3><p>Flags sustained loud sound such as talking in the room.</p></div>
   </div>
@@ -77,29 +79,37 @@
   <div class="exam">
     <div class="panel">
       <div class="bar"><h3 style="margin:0" id="qNum"></h3><span class="timer" id="timer">--:--</span></div>
-      <p id="qText" style="font-size:18px"></p>
+      <p id="qText"></p>
       <div id="opts"></div>
-      <div style="display:flex;justify-content:space-between;margin-top:18px">
+      <div class="question-nav">
         <button class="btn ghost" id="prev">Previous</button>
         <span><button class="btn ghost" id="next">Next</button> <button class="btn" id="submit">Submit exam</button></span>
       </div>
       <p class="st" id="saveSt" style="font-weight:400;font-size:13px;margin:10px 0 0"></p>
     </div>
     <aside class="panel side">
-      <video id="vid" muted playsinline></video>
-      <div class="panel" id="thirdEyePanel" style="margin-top:14px;padding:14px">
-        <h3 style="margin:0 0 8px">Third Eye — Phone Camera</h3>
-        <p id="thirdEyeStatus" class="st">Phone pairing will appear here.</p>
-        <button class="btn ghost" id="thirdEyePair" type="button">Pair phone</button>
-        <div id="thirdEyeQr" style="margin-top:10px"></div>
-        <video id="thirdEyeVideo" autoplay muted playsinline style="display:none;width:100%;border-radius:10px;margin-top:10px"></video>
-      </div>
+      <div id="thirdEyePanel" style="margin-top:16px;padding:14px;border:1px solid #333;border-radius:10px">
+  <h3 style="font-size:16px;margin:0 0 10px">Third Eye — Phone Camera</h3>
+  <button class="btn" id="thirdEyePair" type="button">Pair phone camera</button>
+  <p id="thirdEyeStatus" style="font-size:13px;margin:10px 0">Phone camera not connected.</p>
+  <div id="thirdEyeQr"></div>
+  <video id="thirdEyeVideo" autoplay muted playsinline style="display:none;width:100%;margin-top:12px;border-radius:8px"></video>
+</div>
       <div class="live"><span><span class="dot" id="dCam"></span>Face</span><span><span class="dot" id="dMic"></span>Audio</span><span><span class="dot" id="dTab"></span>Focus</span></div>
       <div>Integrity score</div>
       <div class="score" id="score">100</div>
       <div class="meter"><b id="meter"></b></div>
       <h3 style="font-size:16px">Event log</h3>
       <ul class="log" id="log"></ul>
+      <section class="candidate-chat" aria-label="Examiner communication">
+        <h3 style="font-size:16px">Examiner messages</h3>
+        <ul id="candidateMessages" class="message-list"></ul>
+        <form id="candidateMessageForm" class="message-form">
+          <label class="sr-only" for="candidateMessageInput">Message examiner</label>
+          <input id="candidateMessageInput" maxlength="1000" placeholder="Ask the examiner a question…">
+          <button class="btn sm" type="submit">Send</button>
+        </form>
+      </section>
     </aside>
   </div>
 </section>
@@ -118,21 +128,58 @@
 
 <!-- Examiner -->
 <section id="admin" class="hide">
-  <div class="tabs" role="tablist">
-    <button class="tab" role="tab" id="atOverview" aria-selected="true">Sessions</button>
-    <button class="tab" role="tab" id="atExams" aria-selected="false">Exams</button>
-  </div>
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <div class="admin-brand"><span class="brand-mark">I</span><span>Invigil<small>EXAM COMMAND</small></span></div>
+      <p class="sidebar-label">WORKSPACE</p>
+      <nav class="admin-nav" aria-label="Examiner navigation">
+        <button data-admin-view="overview" class="active"><span>▦</span> Overview</button>
+        <button data-admin-view="live"><span>◉</span> Live monitoring <i id="liveNavCount">0</i></button>
+        <button data-admin-view="candidates"><span>♙</span> Candidates</button>
+        <button data-admin-view="review"><span>✓</span> Review queue</button>
+        <button data-admin-view="exams"><span>▤</span> Exams</button>
+        <button data-admin-view="reports"><span>▥</span> Reports</button>
+      </nav>
+      <div class="sidebar-foot"><span class="online-dot"></span> Examiner workspace</div>
+    </aside>
+    <div class="admin-main">
+      <header class="admin-heading"><div><div class="eyebrow">INVIGIL · EXAMINER</div><h1 id="adminViewTitle">Overview</h1></div><div class="heading-actions"><span class="live-pill"><i></i> System online</span><button class="btn ghost sm" id="adminRefresh">Refresh</button></div></header>
 
   <div id="admOverview">
-    <div class="stats" id="stats"></div>
+    <div class="stats admin-stats" id="stats"></div>
+    <div class="section-heading"><div><h2>Recent examinations</h2><p>Candidate sessions and integrity status</p></div><button class="btn ghost sm" data-admin-view="live">View live sessions →</button></div>
     <div class="row" style="margin-bottom:12px">
       <label><span class="who">Exam&nbsp;</span><select id="fExam" style="width:auto"></select></label>
       <label><span class="who">Status&nbsp;</span><select id="fStatus" style="width:auto">
-        <option value="">All</option><option value="submitted">Submitted</option><option value="expired">Expired</option><option value="in_progress">In progress</option></select></label>
+        <option value="">All</option><option value="submitted">Submitted</option><option value="expired">Expired</option><option value="terminated">Terminated</option><option value="in_progress">In progress</option></select></label>
       <button class="btn ghost sm" id="refresh">Refresh</button>
       <button class="btn ghost sm right" id="csv">Download CSV</button>
     </div>
     <div class="panel scroll"><table><thead><tr><th>Student</th><th>Exam</th><th>Status</th><th>Score</th><th>Integrity</th><th>Flags</th><th>Reviewed</th></tr></thead><tbody id="sessTbl"></tbody></table></div>
+  </div>
+
+  <div id="admLive" class="hide admin-pane">
+    <div class="section-heading"><div><h2>Active examinations</h2><p>Live connection status refreshes automatically every 5 seconds.</p></div><span id="liveUpdated" class="muted"></span></div>
+    <div id="liveGrid" class="live-grid"></div>
+    <div class="section-heading"><div><h2>Recent suspicious activity</h2><p>Events reported by candidate browsers</p></div></div>
+    <div class="panel activity-panel"><ul id="recentActivity" class="activity-list"></ul></div>
+  </div>
+
+  <div id="admCandidates" class="hide admin-pane">
+    <div class="section-heading"><div><h2>Candidate directory</h2><p>Registered candidates and account status</p></div><label class="search-box"><span>⌕</span><input id="candidateSearch" type="search" placeholder="Search name or email"></label></div>
+    <div class="panel scroll"><table><thead><tr><th>Candidate</th><th>Registered</th><th>Account</th><th>Exams</th><th></th></tr></thead><tbody id="candidateTbl"></tbody></table></div>
+    <div class="candidate-pagination"><span id="candidatePageLabel" class="muted"></span><div><button class="btn ghost sm" id="candidatePrev">Previous</button><button class="btn ghost sm" id="candidateNext">Next</button></div></div>
+    <div id="candidateDetail" class="panel candidate-detail hide"></div>
+  </div>
+
+  <div id="admReview" class="hide admin-pane">
+    <div class="section-heading"><div><h2>Discrepancy review</h2><p>Unreviewed completed attempts with flags or lower integrity scores</p></div></div>
+    <div class="panel scroll"><table><thead><tr><th>Candidate</th><th>Exam</th><th>Score</th><th>Integrity</th><th>Flags</th><th>Submitted</th><th></th></tr></thead><tbody id="reviewTbl"></tbody></table></div>
+  </div>
+
+  <div id="admReports" class="hide admin-pane">
+    <div class="section-heading"><div><h2>Exam reports</h2><p>Per-exam performance, completion and integrity</p></div></div>
+    <div id="reportCards" class="grid2"></div>
   </div>
 
   <div id="admExams" class="hide">
@@ -162,11 +209,16 @@
     <ul class="log" id="dLog" style="max-height:none"></ul>
     <h3 style="margin-top:20px">Answers</h3>
     <div id="dAns"></div>
+    <h3 style="margin-top:20px">Warnings and messages</h3>
+    <ul id="dMessages" class="message-list"></ul>
     <h3 style="margin-top:20px">Reviewer notes</h3>
     <textarea id="dNote" maxlength="2000"></textarea>
     <div class="row" style="margin-top:10px">
       <label class="row"><input type="checkbox" id="dRev" style="width:auto"> Mark as reviewed</label>
       <button class="btn sm right" id="dSave">Save review</button>
+    </div>
+  </div>
+  <dialog id="pairDialog" class="pair-dialog"><div class="dialog-head"><div><div class="eyebrow">THIRD EYE</div><h2>Pair a phone camera</h2></div><button class="icon-button" id="closePair" aria-label="Close">×</button></div><p id="pairDialogStatus" class="muted">Preparing secure pairing code…</p><div id="pairDialogQr"></div></dialog>
     </div>
   </div>
 </section>
